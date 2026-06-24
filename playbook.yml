@@ -1,0 +1,52 @@
+---
+# playbook.yml
+# Provisiona todo o ambiente do Projeto Korp com um único comando:
+#   ansible-playbook -i inventory.ini playbook.yml
+
+- name: Provisionamento completo — Projeto Korp
+  hosts: servers
+  become: yes
+
+  vars:
+    project_name: "http-server-projeto-korp"
+
+  pre_tasks:
+    - name: Verificar sistema operacional suportado
+      assert:
+        that:
+          - ansible_os_family == "Debian"
+        fail_msg: >
+          Este playbook suporta apenas distribuições Debian/Ubuntu.
+          Sistema detectado: {{ ansible_os_family }}
+
+    - name: Exibir informações do ambiente
+      debug:
+        msg: |
+          ====================================================
+          🚀 Iniciando provisionamento do Projeto Korp
+          ====================================================
+          Host          : {{ inventory_hostname }}
+          SO            : {{ ansible_distribution }} {{ ansible_distribution_version }}
+          Arquitetura   : {{ ansible_architecture }}
+          ====================================================
+
+  roles:
+    - role: docker       # Instala e configura Docker
+    - role: app          # Build, rede Docker, Docker Compose e validação HTTP
+    - role: monitoring   # Valida Prometheus e Grafana
+
+  post_tasks:
+    - name: Resumo final do provisionamento
+      debug:
+        msg: |
+          ====================================================
+          ✅ Provisionamento concluído com sucesso!
+          ====================================================
+          Serviço principal : http://localhost:80/projeto-korp
+          Métricas          : http://localhost:8080/metrics (interno)
+          Prometheus        : http://localhost:9090
+          Grafana           : http://localhost:3000  (admin/admin)
+          ====================================================
+          Para testar manualmente:
+            curl http://localhost:80/projeto-korp
+          ====================================================

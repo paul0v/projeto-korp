@@ -1,0 +1,87 @@
+version: "3.8"
+
+networks:
+  korp-network:
+    driver: bridge
+    name: korp-network
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+services:
+
+  # ──────────────────────────────────────────
+  # Parte 1 — Serviço principal
+  # ──────────────────────────────────────────
+  http-server-projeto-korp:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: http-server-projeto-korp
+    image: http-server-projeto-korp:latest
+    restart: unless-stopped
+    networks:
+      - korp-network
+    # Não expõe portas diretamente ao host (acesso somente via nginx)
+
+  # ──────────────────────────────────────────
+  # Parte 1 — Proxy reverso
+  # ──────────────────────────────────────────
+  nginx:
+    image: nginx:stable-alpine
+    container_name: nginx-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    networks:
+      - korp-network
+    depends_on:
+      - http-server-projeto-korp
+
+  # ──────────────────────────────────────────
+  # Parte 2 — Monitoramento: Prometheus
+  # ──────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+    networks:
+      - korp-network
+    depends_on:
+      - http-server-projeto-korp
+
+  # ──────────────────────────────────────────
+  # Parte 2 — Monitoramento: Grafana
+  # ──────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - korp-network
+    depends_on:
+      - prometheus
